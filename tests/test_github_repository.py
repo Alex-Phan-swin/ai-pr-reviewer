@@ -24,9 +24,13 @@ def settings():
 
 
 @pytest.fixture
-def repository(settings):
-    return GitHubRepository(settings)
+async def repository(settings):
 
+    repo = GitHubRepository(settings)
+
+    yield repo
+
+    await repo.close()
 
 @pytest.mark.asyncio
 @respx.mock

@@ -11,6 +11,20 @@ GitHub APIs, and a locally hosted Qwen2.5-Coder model through Ollama.
 - Git
 - Ollama (for later phases)
 
+
+## Phase 2: MCP Server
+
+The MCP server exposes GitHub operations through three tools:
+
+- get_pull_request
+- get_pull_request_files
+- get_pull_request_diff
+
+### Install dependencies
+
+```powershell
+pip install -r requirements.txt
+
 ### Setup (Windows PowerShell)
 
 Create a virtual environment:
