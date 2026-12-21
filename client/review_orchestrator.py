@@ -39,8 +39,25 @@ class ReviewOrchestrator:
                 changed_files_result = await client.call_tool("get_pull_request_files", arguments)
                 diff_result = await client.call_tool("get_pull_request_diff", arguments)
 
-            changed_files = changed_files_result.get("files", [])
-            diff = diff_result.get("diff", "")
+            if isinstance(changed_files_result, list):
+                changed_files = changed_files_result
+            elif isinstance(changed_files_result, dict):
+                changed_files = changed_files_result.get("files", [])
+            else:
+                raise TypeError(
+                    f"Expected list or dict for changed files, "
+                    f"got {type(changed_files_result).__name__}"
+                )
+
+            if isinstance(diff_result, list):
+                diff = "\n".join(str(item) for item in diff_result)
+            elif isinstance(diff_result, dict):
+                diff = diff_result.get("diff", "")
+            else:
+                raise TypeError(
+                    f"Expected list or dict for diff, "
+                    f"got {type(diff_result).__name__}"
+                )
 
             logger.info("Collected %s changed files.", len(changed_files))
 

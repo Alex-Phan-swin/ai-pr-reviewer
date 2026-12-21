@@ -1,37 +1,51 @@
 
 from unittest.mock import AsyncMock
-
 import pytest
 
-from client.review_orchestrator import (
-    ReviewOrchestrator,
-    ReviewOrchestratorError,
-)
+from client.review_orchestrator import ReviewOrchestrator, ReviewOrchestratorError
+from models.review import ReviewResult
 
+from unittest.mock import AsyncMock
+from client.mcp_client import MCPClient
+from services.ai_review_service import AIReviewService
+
+@pytest.fixture
+def mock_ai_review_service():
+    service = AsyncMock(spec=AIReviewService)
+
+    service.review.return_value = ReviewResult(
+        summary="Review completed.",
+        findings=[],
+    )
+
+    return service
 
 @pytest.fixture
 def mock_mcp_client():
-    client = AsyncMock()
+    client = AsyncMock(spec=MCPClient)
+
     client.__aenter__.return_value = client
-    client.validate_tools.return_value = None
+    client.__aexit__.return_value = False
 
     client.call_tool.side_effect = [
-        {"number": 12, "title": "Add authentication"},
+        {"number": 12},
         {
-            "files": [
-                {"filename": "src/auth.py", "status": "modified"}
-            ],
             "total_files": 1,
+            "files": [{"filename": "src/auth.py"}],
         },
-        {"diff": "+return True", "truncated": False},
+        {"diff": "+return True"},
     ]
 
     return client
 
 
+
 @pytest.mark.asyncio
-async def test_review_pull_request_collects_all_data(mock_mcp_client):
-    orchestrator = ReviewOrchestrator(mcp_client=mock_mcp_client)
+async def test_review_pull_request_collects_all_data(mock_mcp_client, mock_ai_review_service):
+    orchestrator = ReviewOrchestrator(
+        mcp_client=mock_mcp_client,
+        ai_review_service=mock_ai_review_service,
+    )
 
     result = await orchestrator.review_pull_request(
         owner="example",
@@ -44,11 +58,15 @@ async def test_review_pull_request_collects_all_data(mock_mcp_client):
     assert result["diff"]["diff"] == "+return True"
     assert mock_mcp_client.validate_tools.await_count == 1
     assert mock_mcp_client.call_tool.await_count == 3
+    mock_ai_review_service.review.assert_awaited_once()
 
 
 @pytest.mark.asyncio
-async def test_review_pull_request_calls_tools_in_order(mock_mcp_client):
-    orchestrator = ReviewOrchestrator(mcp_client=mock_mcp_client)
+async def test_review_pull_request_calls_tools_in_order(mock_mcp_client, mock_ai_review_service):
+    orchestrator = ReviewOrchestrator(
+        mcp_client=mock_mcp_client,
+        ai_review_service=mock_ai_review_service,
+    )
 
     await orchestrator.review_pull_request(
         owner="example",
@@ -69,8 +87,11 @@ async def test_review_pull_request_calls_tools_in_order(mock_mcp_client):
 
 
 @pytest.mark.asyncio
-async def test_review_pull_request_rejects_invalid_number(mock_mcp_client):
-    orchestrator = ReviewOrchestrator(mcp_client=mock_mcp_client)
+async def test_review_pull_request_rejects_invalid_number(mock_mcp_client, mock_ai_review_service):
+    orchestrator = ReviewOrchestrator(
+        mcp_client=mock_mcp_client,
+        ai_review_service=mock_ai_review_service,
+    )
 
     with pytest.raises(ValueError):
         await orchestrator.review_pull_request(
@@ -81,12 +102,15 @@ async def test_review_pull_request_rejects_invalid_number(mock_mcp_client):
 
 
 @pytest.mark.asyncio
-async def test_review_pull_request_wraps_client_errors(mock_mcp_client):
+async def test_review_pull_request_wraps_client_errors(mock_mcp_client, mock_ai_review_service):
     mock_mcp_client.call_tool.side_effect = RuntimeError(
         "MCP connection failed"
     )
 
-    orchestrator = ReviewOrchestrator(mcp_client=mock_mcp_client)
+    orchestrator = ReviewOrchestrator(
+        mcp_client=mock_mcp_client,
+        ai_review_service=mock_ai_review_service,
+    )
 
     with pytest.raises(ReviewOrchestratorError):
         await orchestrator.review_pull_request(

@@ -2,6 +2,7 @@
 import logging
 import sys
 from pathlib import Path
+import json
 from typing import Any
 
 from mcp import ClientSession, StdioServerParameters
@@ -113,8 +114,9 @@ class MCPClient:
                 f"MCP server is missing required tools: {sorted(missing_tools)}"
             )
 
+
     async def call_tool(self, name: str, arguments: dict[str, Any]) -> Any:
-        """Call an MCP tool and return its result."""
+        """Call an MCP tool and return its parsed result."""
 
         if self.session is None:
             raise MCPClientError("MCP client is not connected.")
@@ -136,13 +138,37 @@ class MCPClient:
 
             if structured_content is not None:
                 return structured_content
-                
-            return result.content
+
+            # Extract text from MCP TextContent objects.
+            text_content = [
+                item.text
+                for item in result.content
+                if hasattr(item, "text")
+            ]
+
+            # Parse JSON responses into Python objects.
+            if len(text_content) == 1:
+                try:
+                    return json.loads(text_content[0])
+                except json.JSONDecodeError:
+                    return text_content[0]
+
+            parsed_content = []
+            for item in text_content:
+                try:
+                    parsed_content.append(json.loads(item))
+                except json.JSONDecodeError:
+                    parsed_content.append(item)
+
+            return parsed_content
 
         except MCPClientError:
             raise
         except Exception as exc:
-            raise MCPClientError(f"Could not call MCP tool '{name}': {exc}") from exc
+            raise MCPClientError(
+                f"Could not call MCP tool '{name}': {exc}"
+            ) from exc
+
 
     async def __aenter__(self):
         await self.connect()
