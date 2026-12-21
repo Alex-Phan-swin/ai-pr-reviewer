@@ -89,7 +89,11 @@ class MCPClient:
                 {
                     "name": tool.name,
                     "description": tool.description,
-                    "input_schema": tool.inputSchema,
+                    "input_schema": getattr(
+                                        tool,
+                                        "inputSchema",
+                                        getattr(tool, "input_schema", {}),
+                                    ),
                 }
                 for tool in response.tools
             ]
@@ -124,9 +128,15 @@ class MCPClient:
                 )
                 raise MCPClientError(f"MCP tool '{name}' failed: {error_text}")
 
-            if result.structuredContent is not None:
-                return result.structuredContent
+            structured_content = getattr(
+                result,
+                "structuredContent",
+                getattr(result, "structured_content", None),
+            )
 
+            if structured_content is not None:
+                return structured_content
+                
             return result.content
 
         except MCPClientError:
