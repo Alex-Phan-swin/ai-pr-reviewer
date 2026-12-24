@@ -1,0 +1,67 @@
+
+name: AI Pull Request Review
+
+on:
+  pull_request_target:
+    types:
+      - opened
+      - synchronize
+      - reopened
+    branches:
+      - main
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ai-review:
+    if: github.event.pull_request.draft == false
+
+    runs-on: [self-hosted, Windows, X64]
+
+    steps:
+      - name: Checkout trusted repository code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        shell: powershell
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Check Ollama
+        shell: powershell
+        run: |
+          $response = Invoke-RestMethod `
+            -Uri "http://localhost:11434/api/tags" `
+            -Method Get
+
+          $modelExists = $response.models |
+            Where-Object { $_.name -like "qwen2.5-coder:7b*" }
+
+          if (-not $modelExists) {
+            throw "Qwen2.5-Coder 7B is not installed."
+          }
+
+      - name: Run AI code review
+        shell: powershell
+        env:
+          GITHUB_TOKEN: ${{ secrets.AI_REVIEW_GITHUB_TOKEN }}
+        run: |
+          python -m client.run_review `
+            --owner "${{ github.event.repository.owner.login }}" `
+            --repo "${{ github.event.repository.name }}" `
+            --pull-number ${{ github.event.pull_request.number }} `
+            --publish
