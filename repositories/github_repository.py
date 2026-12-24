@@ -149,3 +149,36 @@ class GitHubRepository:
             "original_characters": len(response.text),
             "returned_characters": len(diff),
         }
+
+
+    async def create_pull_request_review(self, owner: str, repo: str, pull_number: int, review_data: dict) -> dict:
+        """Publish a review to a GitHub pull request."""
+
+        self._validate_repository(owner, repo)
+        self._validate_pull_number(pull_number)
+
+        endpoint = f"/repos/{owner}/{repo}/pulls/{pull_number}/reviews"
+
+        try:
+            response = await self.client.post(endpoint, json=review_data)
+            response.raise_for_status()
+            data = response.json()
+
+            return {
+                "id": data["id"],
+                "state": data["state"],
+                "html_url": data["html_url"],
+                "commit_id": data["commit_id"],
+            }
+
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            try:
+                message = exc.response.json().get("message", "Unknown error")
+            except ValueError:
+                message = "Unknown error"
+
+            raise GitHubAPIError(f"Could not publish GitHub review. HTTP {status}: {message}") from exc
+
+        except httpx.RequestError as exc:
+            raise GitHubAPIError(f"Could not connect to GitHub: {exc}") from exc

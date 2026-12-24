@@ -12,3 +12,7 @@ venv/
 build/
 dist/
 *.egg-info/
+
+
+# GitHub Actions self-hosted runner
+actions-runner/

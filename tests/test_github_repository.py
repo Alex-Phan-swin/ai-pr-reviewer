@@ -164,3 +164,63 @@ async def test_github_api_error(repository):
             repo="demo",
             pull_number=12,
         )
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_create_pull_request_review(repository):
+    route = respx.post(
+        "https://api.github.com/repos/example/demo/pulls/12/reviews"
+    ).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "id": 123,
+                "state": "COMMENTED",
+                "html_url": "https://github.com/example/demo/pull/12",
+                "commit_id": "abc123",
+            },
+        )
+    )
+
+    result = await repository.create_pull_request_review(
+        owner="example",
+        repo="demo",
+        pull_number=12,
+        review_data={
+            "commit_id": "abc123",
+            "body": "AI code review",
+            "event": "COMMENT",
+            "comments": [],
+        },
+    )
+
+    assert result["id"] == 123
+    assert result["state"] == "COMMENTED"
+    assert route.called
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_create_pull_request_review_handles_api_error(repository):
+    respx.post(
+        "https://api.github.com/repos/example/demo/pulls/12/reviews"
+    ).mock(
+        return_value=httpx.Response(
+            403,
+            json={"message": "Resource not accessible by personal access token"},
+        )
+    )
+
+    with pytest.raises(GitHubAPIError):
+        await repository.create_pull_request_review(
+            owner="example",
+            repo="demo",
+            pull_number=12,
+            review_data={
+                "commit_id": "abc123",
+                "body": "AI code review",
+                "event": "COMMENT",
+                "comments": [],
+            },
+        )
